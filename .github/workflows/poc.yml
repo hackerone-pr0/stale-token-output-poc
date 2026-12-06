@@ -1,0 +1,51 @@
+name: stale-output-token-probe
+on:
+  workflow_dispatch:
+permissions:
+  issues: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run actions/stale
+        id: stale
+        uses: actions/stale@v10
+        with:
+          repo-token: ${{ github.token }}
+          days-before-stale: 0
+          days-before-close: -1
+          stale-issue-label: canary-stale
+          stale-issue-message: canary stale message
+      - name: Inspect the staled-issues-prs output STRUCTURE
+        env:
+          OUT: ${{ steps.stale.outputs.staled-issues-prs }}
+        run: |
+          python3 - <<'PY'
+          import os, json
+          raw = os.environ.get('OUT','')
+          print('raw length:', len(raw))
+          try:
+              d = json.loads(raw)
+          except Exception as e:
+              print('PARSE ERROR:', e)
+              print('raw[:300]:', raw[:300])
+              raise SystemExit(0)
+          print('items:', len(d))
+          if not d:
+              print('NO STALE ITEMS - output empty')
+              raise SystemExit(0)
+          it = d[0]
+          print('item keys:', sorted(it.keys()))
+          op = it.get('_options')
+          print('_options present:', op is not None)
+          if isinstance(op, dict):
+              print('_options key count:', len(op))
+              print('repoToken in _options:', 'repoToken' in op)
+              tok = op.get('repoToken')
+              print('repoToken type:', type(tok).__name__)
+              if isinstance(tok, str):
+                  print('repoToken length:', len(tok))
+                  print('repoToken prefix:', tok[:4])
+                  print('equals literal ***:', tok == '***')
+          PY
